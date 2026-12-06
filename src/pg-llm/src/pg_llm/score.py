@@ -2391,6 +2391,10 @@ def _details_matches_provenance(rec: dict[str, Any], prov: dict[str, Any] | None
     )
 
 
+def _rho_to_reward(rho: float) -> float:
+    return (rho + 1.0) / 2.0
+
+
 def _validate_trial_verifier_record(
     rec: dict[str, Any], *, is_unindexed: bool
 ) -> dict[str, Any]:
@@ -2460,6 +2464,7 @@ def _validate_trial_verifier_record(
     expected_max_rho = prov["max_rho"] if isinstance(prov, dict) else None
     ceiling_fields_ok = (
         details_reward is not None
+        and -1e-12 <= details_reward <= 1.0 + 1e-12
         and max_rho is not None
         and -1e-12 <= max_rho <= 1.0 + 1e-12
         and isinstance(at_max, bool)
@@ -2489,14 +2494,15 @@ def _validate_trial_verifier_record(
         assert rho is not None
         effective_max = expected_max_rho if expected_max_rho is not None else max_rho
         at_max_expected = abs(rho - effective_max) < 1e-9
+        expected_reward = _rho_to_reward(rho)
         reward_matches = (
             is_reward_valid
             and not has_exception
             and not primary_reward_missing
             and not file_mismatch
             and harbor_reward is not None
-            and abs(harbor_reward - rho) <= 1e-9
-            and abs(details_reward - rho) <= 1e-9
+            and abs(harbor_reward - expected_reward) <= 1e-9
+            and abs(details_reward - expected_reward) <= 1e-9
             and at_max == at_max_expected
         )
         if not reward_matches:
@@ -3182,7 +3188,7 @@ def score_job(
         "n_retries": parsed_job_stats["retries"] if parsed_job_stats is not None else None,
         "seeds": all_seeds_in_job,
         **counts,
-        "harbor_flat_mean_rho": st.mean(flat_harbor_rewards) if flat_harbor_rewards else None,
+        "harbor_flat_mean_reward": st.mean(flat_harbor_rewards) if flat_harbor_rewards else None,
         "valid_flat_mean_rho": st.mean(flat_valid_rhos) if flat_valid_rhos else None,
         "diagnostic_flat_mean_zero_filled": diag_flat_zero,
         "upstream_nested_macro_valid_only": upstream_nested_macro_valid,
@@ -3275,10 +3281,11 @@ def main(argv: list[str] | None = None) -> int:
         f"(exact_1.0={summary['n_exact_1_0']}, tied_below_1={summary['n_tied_below_1']})"
     )
     print(
-        f"Harbor flat mean (verified reward_valid "
+        f"Harbor flat mean reward [0, 1] (verified reward_valid "
         f"{summary['n_harbor_reward_valid_verified']}/{summary['n_planned_trials']}): "
-        f"{_fmt(summary['harbor_flat_mean_rho'])}"
+        f"{_fmt(summary['harbor_flat_mean_reward'])}"
     )
+    print(f"Valid flat mean Spearman rho: {_fmt(summary['valid_flat_mean_rho'])}")
     print(
         f"Diagnostic flat mean (0-filled over {summary['n_planned_trials']} planned): "
         f"{_fmt(summary['diagnostic_flat_mean_zero_filled'])}"

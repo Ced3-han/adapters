@@ -29,7 +29,7 @@
         "parity_matching_agents": [],
         "parity_unmatching_agents": [],
         "parity_costs": null,
-        "notes": "WIP adapter: 217 n50_b1 tasks verified at exact strict-permutation Spearman theoretical max (188/217 = 1.0 with distinct DMS_score; 29/217 have ground-truth ties capping strict-permutation max rho down to 0.7246 on ccdb-ecoli-tripathi-2016-n50-b1; Harbor flat Oracle mean = 0.99797, upstream UniProt-nested macro Oracle mean = 0.99857); task generation defaults to network_mode='public' for local Docker portability (including macOS Docker Desktop) and supports '--network-mode no-network' for Daytona / Linux cleanroom runs; default network_mode, registry publication, and parity plan pending maintainer confirmation."
+        "notes": "WIP adapter: /logs/verifier/reward.txt maps signed Spearman rho in [-1, 1] to [0, 1] via (rho + 1) / 2 (0.0 on missing/invalid answer), while details.json and pg-llm-score preserve raw upstream Spearman rho. Across 217 n50_b1 tasks, 217/217 Oracle rankings hit their exact strict-permutation theoretical ceiling (188/217 = 1.0; 29/217 have ground-truth DMS_score ties capping rho down to 0.7246 / reward 0.8623 on ccdb-ecoli-tripathi-2016-n50-b1; Harbor flat [0, 1] Oracle reward mean = 0.99899, valid flat Spearman rho = 0.99797, upstream UniProt-nested macro Spearman rho = 0.99857). Maintainer-confirmed parity plan: stratified 50-task --split parity subset with DeepSeek 4.1 Flash using the paper's direct-LLM evaluation harness."
       }
     ]
   }

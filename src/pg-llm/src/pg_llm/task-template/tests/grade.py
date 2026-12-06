@@ -180,6 +180,11 @@ def _load_labels(labels_path: Path) -> tuple[dict[str, object], list[str], list[
     return labels_data, ids, dms_scores
 
 
+def map_rho_to_reward(rho: float) -> float:
+    """Linearly map signed Spearman rho in [-1, 1] onto Harbor's [0, 1] reward range."""
+    return (rho + 1.0) / 2.0
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 5:
         print(
@@ -212,8 +217,10 @@ def main(argv: list[str]) -> int:
         "parsed": False,
         "spearman_rho": None,
         "max_possible_spearman_rho": max_rho if math.isfinite(max_rho) else None,
+        "max_possible_reward": map_rho_to_reward(max_rho) if math.isfinite(max_rho) else None,
         "at_theoretical_max": False,
         "reward": 0.0,
+        "reward_mapping": "(spearman_rho + 1) / 2",
         "error": None,
     }
 
@@ -247,12 +254,12 @@ def main(argv: list[str]) -> int:
                         details["status"] = "invalid_answer"
                         details["error"] = f"non-finite spearman score: {rho!r}"
                     else:
-                        reward = rho
+                        reward = map_rho_to_reward(rho)
                         details["status"] = "scored"
                         details["parsed"] = True
                         details["spearman_rho"] = rho
                         details["at_theoretical_max"] = math.isfinite(max_rho) and abs(rho - max_rho) < 1e-12
-                        details["reward"] = rho
+                        details["reward"] = reward
 
     _atomic_write_text(details_path, json.dumps(details, indent=2) + "\n")
     _atomic_write_text(reward_path, f"{reward:.12g}\n")

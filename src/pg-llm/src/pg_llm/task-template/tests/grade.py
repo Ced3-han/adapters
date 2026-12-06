@@ -182,7 +182,7 @@ def _load_labels(labels_path: Path) -> tuple[dict[str, object], list[str], list[
 
 def map_rho_to_reward(rho: float) -> float:
     """Linearly map signed Spearman rho in [-1, 1] onto Harbor's [0, 1] reward range."""
-    return (rho + 1.0) / 2.0
+    return max(0.0, min(1.0, (rho + 1.0) / 2.0))
 
 
 def main(argv: list[str]) -> int:

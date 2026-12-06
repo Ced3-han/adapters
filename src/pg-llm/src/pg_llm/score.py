@@ -2392,7 +2392,7 @@ def _details_matches_provenance(rec: dict[str, Any], prov: dict[str, Any] | None
 
 
 def _rho_to_reward(rho: float) -> float:
-    return (rho + 1.0) / 2.0
+    return max(0.0, min(1.0, (rho + 1.0) / 2.0))
 
 
 def _validate_trial_verifier_record(

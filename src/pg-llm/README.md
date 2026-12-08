@@ -28,6 +28,7 @@ PG-LLM (*"PG-LLM: Benchmarking General-Purpose Language Models for Protein Varia
 - Runs the agent as a non-root `agent` user inside a minimal pinned `python:3.11-slim` image with zero bioinformatic packages or pretrained model weights installed
 - Re-implements upstream `parse_ranking` (linear-time scan), `_rankdata`, and `score_ranking` (`O(N log N)` rank sorting) in pure Python stdlib (`tests/grade.py`) with bounded `16 MiB` verifier reads, atomic reward-last publishing, explicit submission/verifier fault separation, and strict Harbor v3 job / v2 trial lock, `JobStats`, full config, digest, provenance, and coverage-gated `pg-llm-score` aggregation (`src/pg_llm/score.py`)
 - Supports `--split parity` (50 stratified assays: 10 per functional category across `Activity`, `Binding`, `Expression`, `OrganismalFitness`, and `Stability`, RNG seed `42`, yielding 50 tasks per selected seed)
+- Includes an adapter-local Scenario 3 direct-LLM Harbor agent (`pg_llm.agent:PgLlmDirectAgent`, `v0.2.0`) that deterministically reconstructs the byte-for-byte upstream `(SYSTEM_PROMPT, user_prompt)` from `instruction.md`, mirrors upstream Chat Completions streaming, `Retry-After` / HTTP `425`/`5xx` transport retries, deterministic-failure exclusion, and `record_response` acceptance gating (rejecting truncated, non-terminal, wrong-model, or usage-missing responses before uploading `/app/answer.json`), and logs upstream-compatible combined `prompt_sha256` digests in `pg_llm_direct_trace.json`
 
 ## Generated Task Structure
 
@@ -63,6 +64,7 @@ src/pg-llm/
     └── pg_llm/
         ├── __init__.py
         ├── adapter.py
+        ├── agent.py
         ├── main.py
         ├── score.py
         └── task-template/
@@ -152,23 +154,58 @@ Available CLI flags:
 
 ## Comparison with Original Benchmark (Parity)
 
-> **WIP Status**: Across all 217 `n50_b1` tasks, 217/217 Oracle rankings achieve their exact strict-permutation Spearman theoretical maximum (`188/217` equal `1.0` with distinct `DMS_score` labels; `29/217` contain ground-truth `DMS_score` ties capping strict-permutation `ρ < 1.0`, minimum `ρ = 0.7246` / mapped `[0, 1]` reward `0.8623` on `ccdb-ecoli-tripathi-2016-n50-b1` with `44` repeated observations across `48` tied variants; overall 217-task Harbor flat `[0, 1]` Oracle reward mean = `0.998985279250`, valid flat Spearman `ρ` mean = `0.997970558499`, upstream per-seed UniProt-nested macro Spearman `ρ` mean = `0.998565982126`). Maintainer-confirmed parity plan: stratified 50-task `--split parity` subset using the paper's direct-LLM evaluation harness with DeepSeek 4.1 Flash (runs in progress).
+Parity was validated under **Scenario 3** (comparing unmodified upstream [`rohitarorayyc/proteingym-llm`](https://github.com/rohitarorayyc/proteingym-llm) commit `3f5f1d31e79365922bf13ddca1942bed0b609db3` via `pgllm-run` against Harbor's [`pg_llm.agent:PgLlmDirectAgent`](src/pg_llm/agent.py) `v0.2.0`) on the deterministic 50-task stratified `--split parity` subset (`10` assays per ProteinGym `coarse_selection_type`, `N=50`, `seed=1`). Both sides sent byte-for-byte identical `(SYSTEM_PROMPT, user_prompt)` payloads (`50/50` combined `prompt_sha256` match and identical `641,186` prompt tokens per run) to `https://api.deepseek.com/v1` with `model_id="deepseek-flash"` (DeepSeek-V4.1-Flash), `reasoning_effort="low"`, `max_tokens=65536`, `stream=true`, `require_usage=true`, `timeout=900s`, and `max_retries=5`. All 200 calls (`50 tasks × 2 runs × 2 sides`) completed with `0` exceptions, `0` truncations, and `0` verifier faults; run ranges overlap cleanly on both the primary upstream UniProt-nested macro Spearman $\rho$ (`max(harbor) = 0.291886 ≥ min(original) = 0.280590`) and flat mean Spearman $\rho$ (`Original 0.2930 ± 0.0120` vs `Harbor 0.2780 ± 0.0115`; Harbor `[0, 1]` reward flat mean `0.6390 ± 0.0057`).
 
-| Agent | Model | Metric | Number of Runs | Dataset Size | Original Performance | Harbor Performance |
-|-------|-------|--------|----------------|--------------|----------------------|--------------------|
-| TBD | TBD | Spearman rho | TBD | 217 (or 50 parity subset) | TBD | TBD |
+Full 217-task Docker Oracle (`n50_b1`): `217/217` completed, `0` exceptions, `0` verifier faults, `217/217` at their exact strict-permutation Spearman ceiling (`188/217 = 1.0`; `29/217` tied-label assays down to `ρ = 0.7246` / `[0, 1]` reward `0.8623` on `ccdb-ecoli-tripathi-2016-n50-b1`; Harbor `[0, 1]` flat mean reward `0.998985`, raw flat mean `ρ = 0.997971`, upstream UniProt-nested macro `ρ = 0.998566`).
 
-Reproduction steps (run from the adapters repository root; template to be finalized with parity fork and pinned agent/model):
+| Agent | Model | Metric | Runs | Dataset Size | Original (mean ± SEM) | Harbor (mean ± SEM) |
+|-------|-------|--------|------|--------------|-----------------------|---------------------|
+| pg-llm-direct@0.2.0 | deepseek-flash | UniProt-nested macro Spearman rho | 2 | 50 (23.0%) | 0.2925 ± 0.0120 | 0.2803 ± 0.0116 |
+
+Links:
+- Original benchmark repository: [`rohitarorayyc/proteingym-llm`](https://github.com/rohitarorayyc/proteingym-llm) (commit `3f5f1d31e79365922bf13ddca1942bed0b609db3`)
+- Adapter PR: [`harbor-index/adapters#38`](https://github.com/harbor-index/adapters/pull/38)
+- HuggingFace parity artifacts PR: *(pending upload to `harborframework/parity-experiments`)*
+- Dataset registration PR: *(pending submission to `laude-institute/harbor-datasets`)*
+
+Reproduction steps (run from the adapters repository root after exporting `DEEPSEEK_API_KEY` and `DEEPSEEK_BASE_URL=https://api.deepseek.com/v1`):
 
 ```bash
-# 1. Generate Harbor tasks (or --split parity; use --network-mode no-network for cleanroom runs)
+# 1. Generate the 50-task stratified parity subset (and full 217-task dataset)
+uv run --project src/pg-llm pg-llm --split parity --output-dir datasets/pg-llm-parity
 uv run --project src/pg-llm pg-llm --output-dir datasets/pg-llm
 
-# 2. Run Harbor evaluation (for Daytona `no-network` cleanroom runs, pass `-e daytona` with `--allow-environment-host <setup_registry_host> --allow-agent-host <provider_host>`, or use a pre-built agent image)
-harbor run -p datasets/pg-llm -a <agent> -m "<model>"
+# 2. Run Harbor parity (repeat twice with distinct --job-name for runs 1 and 2)
+PYTHONPATH=src/pg-llm/src harbor run \
+  -p datasets/pg-llm-parity \
+  -a pg_llm.agent:PgLlmDirectAgent \
+  -m deepseek-flash \
+  --ak api_key_env=DEEPSEEK_API_KEY \
+  --ak base_url_env=DEEPSEEK_BASE_URL \
+  --ak reasoning_effort=low \
+  --ak max_tokens=65536 \
+  --ak chat_output_token_field=max_tokens \
+  --ak stream=true \
+  --ak timeout_sec=900 \
+  --ak max_retries=5 \
+  --ak retry_response_once=true \
+  --ak require_usage=true \
+  --ak accepted_response_model_ids=deepseek-flash \
+  -n 4 --job-name pg-llm-parity50-low-run1 --jobs-dir jobs
 
-# 3. Compute upstream UniProt-nested macro score alongside Harbor flat mean
-uv run --project src/pg-llm pg-llm-score jobs/<job_name>
+# 3. Run upstream parity on the exact same 50 assays (repeat twice with distinct --run-label)
+ASSAYS=$(python3 -c 'import json, pathlib; print(" ".join(sorted(json.loads((p/"tests/labels.json").read_text())["assay"] for p in pathlib.Path("datasets/pg-llm-parity").iterdir() if (p/"tests/labels.json").exists())))')
+uv --directory /path/to/proteingym-llm run pgllm-run \
+  --models deepseek-v4.1-flash \
+  --registry /path/to/deepseek_flash_registry.json \
+  --assays $ASSAYS \
+  --sizes 50 --seeds 1 --concurrency 4 --timeout 900 --retries 5 \
+  --reasoning low --max-output-tokens 65536 \
+  --run-label parity50-low-run1
+
+# 4. Score each Harbor job (outputs both Harbor [0, 1] flat mean and upstream UniProt-nested macro rho)
+uv run --project src/pg-llm pg-llm-score jobs/pg-llm-parity50-low-run1 --json
+uv run --project src/pg-llm pg-llm-score jobs/pg-llm-parity50-low-run2 --json
 ```
 
 See `parity_experiment.json` for structured parity records.
@@ -220,4 +257,3 @@ See `parity_experiment.json` for structured parity records.
 
 - Adapter author: `Ced3-han` (`2311961062@qq.com`)
 - Original benchmark: Rohit Krishan Arora, Leo Tianlai Chen, Melissa Du, Debora S. Marks, George M. Church (`rohitarorayyc/proteingym-llm`)
-- Acknowledgement: API inference compute for parity experiments is supported by [2077AI](https://www.2077ai.com/) (https://www.2077ai.com/).

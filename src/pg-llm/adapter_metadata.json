@@ -20,16 +20,20 @@
       {
         "split": "n50_b1",
         "adapted_benchmark_size": 217,
-        "parity_benchmark_size": null,
-        "parity_sampling_rate": null,
-        "registry_benchmark_size": null,
+        "parity_benchmark_size": 50,
+        "parity_sampling_rate": 0.2304,
+        "registry_benchmark_size": 217,
         "added_agents": [
+          "pg-llm-direct@0.2.0"
+        ],
+        "parity_matching_agents": [
+          "pg-llm-direct@0.2.0+deepseek-flash"
+        ],
+        "parity_unmatching_agents": [
           "None"
         ],
-        "parity_matching_agents": [],
-        "parity_unmatching_agents": [],
-        "parity_costs": null,
-        "notes": "WIP adapter: /logs/verifier/reward.txt maps signed Spearman rho in [-1, 1] to [0, 1] via (rho + 1) / 2 (0.0 on missing/invalid answer), while details.json and pg-llm-score preserve raw upstream Spearman rho. Across 217 n50_b1 tasks, 217/217 Oracle rankings hit their exact strict-permutation theoretical ceiling (188/217 = 1.0; 29/217 have ground-truth DMS_score ties capping rho down to 0.7246 / reward 0.8623 on ccdb-ecoli-tripathi-2016-n50-b1; Harbor flat [0, 1] Oracle reward mean = 0.99899, valid flat Spearman rho = 0.99797, upstream UniProt-nested macro Spearman rho = 0.99857). Maintainer-confirmed parity plan: stratified 50-task --split parity subset with DeepSeek 4.1 Flash using the paper's direct-LLM evaluation harness."
+        "parity_costs": "$2.43",
+        "notes": "Harbor /logs/verifier/reward.txt maps signed Spearman rho in [-1, 1] linearly to [0, 1] via max(0, min(1, (rho + 1) / 2)) (0.0 fail-closed on missing/invalid answer), while details.json and pg-llm-score preserve raw upstream Spearman rho. Full 217-task Docker Oracle (n50_b1): 217/217 completed, 0 exceptions, 0 verifier faults, 217/217 at exact strict-permutation theoretical ceiling (188/217 = 1.0; 29/217 have ground-truth DMS_score ties capping rho down to 0.7246 / reward 0.8623 on ccdb-ecoli-tripathi-2016-n50-b1; Harbor flat [0, 1] Oracle reward mean = 0.99899, valid flat Spearman rho = 0.99797, upstream UniProt-nested macro Spearman rho = 0.99857). Scenario 3 parity passed on the 50-task stratified --split parity subset with pg-llm-direct@0.2.0 + deepseek-flash (reasoning_effort=low, max_tokens=65536, 2 runs per side): Original 0.2925 ± 0.0120 [0.280590, 0.304490] vs Harbor 0.2803 ± 0.0116 [0.268639, 0.291886]; Off-Peak parity inference cost $2.43 across 200 calls."
       }
     ]
   }

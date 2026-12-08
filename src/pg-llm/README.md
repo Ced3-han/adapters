@@ -165,8 +165,8 @@ Full 217-task Docker Oracle (`n50_b1`): `217/217` completed, `0` exceptions, `0`
 Links:
 - Original benchmark repository: [`rohitarorayyc/proteingym-llm`](https://github.com/rohitarorayyc/proteingym-llm) (commit `3f5f1d31e79365922bf13ddca1942bed0b609db3`)
 - Adapter PR: [`harbor-index/adapters#38`](https://github.com/harbor-index/adapters/pull/38)
-- HuggingFace parity artifacts PR: *(pending upload to `harborframework/parity-experiments`)*
-- Dataset registration PR: *(pending submission to `laude-institute/harbor-datasets`)*
+- HuggingFace parity artifacts PR: [`harborframework/parity-experiments#349`](https://huggingface.co/datasets/harborframework/parity-experiments/discussions/349) (mirrored at [`CedLJH/pg-llm-parity-experiments`](https://huggingface.co/datasets/CedLJH/pg-llm-parity-experiments/tree/23e6076cddb0afedbcc9752cdec0b6d7ad5e09a8/adapters/pg-llm) due to the upstream 1M-file Hub repository cap)
+- Dataset registration PR: [`harbor-framework/harbor-datasets#351`](https://github.com/harbor-framework/harbor-datasets/pull/351)
 
 Reproduction steps (run from the adapters repository root after exporting `DEEPSEEK_API_KEY` and `DEEPSEEK_BASE_URL=https://api.deepseek.com/v1`):
 
